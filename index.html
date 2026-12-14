@@ -1,0 +1,411 @@
+<title>Fräskopf Schleifrechner</title>
+<meta name="claude:search" content="Rechner für das Nachschleifen von Fräsköpfen. Man gibt Kegelwinkel, Einrichtlänge und Fräserdurchmesser ein und bekommt sofort das Schleifmaß. Fräsköpfe lassen sich mit Namen speichern und wieder laden. Heller und dunkler Modus, sachliche Werkstatt-Optik mit Monospace-Zahlen.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: eine schmale Arbeitsspalte. Oben Eingaben, direkt darunter das Ergebnis, unten die gespeicherten Fräsköpfe. */
+:root {
+  --bg: #eceff1;
+  --surface: #f9fafb;
+  --ink: #1b2328;
+  --muted: #5a666e;
+  --line: #cfd6db;
+  --accent: #1a5fb4;
+  --accent-ink: #ffffff;
+  --result-bg: #1b2328;
+  --result-ink: #f3f6f8;
+  --result-muted: #9fb0bb;
+  --danger: #b3261e;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171a;
+    --surface: #1b2227;
+    --ink: #e6ecef;
+    --muted: #93a1ab;
+    --line: #2f3a41;
+    --accent: #6ea8f0;
+    --accent-ink: #0d1a2b;
+    --result-bg: #0b0f11;
+    --result-ink: #f3f6f8;
+    --result-muted: #8b9aa5;
+    --danger: #f2877f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171a;
+  --surface: #1b2227;
+  --ink: #e6ecef;
+  --muted: #93a1ab;
+  --line: #2f3a41;
+  --accent: #6ea8f0;
+  --accent-ink: #0d1a2b;
+  --result-bg: #0b0f11;
+  --result-ink: #f3f6f8;
+  --result-muted: #8b9aa5;
+  --danger: #f2877f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-block: 28px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+header h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  margin: 0 0 4px;
+  text-wrap: balance;
+}
+header p { margin: 0; color: var(--muted); }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 18px;
+}
+.panel h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field label { font-weight: 500; font-size: 0.85rem; }
+.field .unit { color: var(--muted); font-weight: 400; }
+.field input, .save-row input {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 10px;
+  width: 100%;
+  min-width: 0;
+}
+.field input:focus-visible, .save-row input:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.field input[aria-invalid="true"] { border-color: var(--danger); }
+.hint { font-size: 0.78rem; color: var(--muted); }
+
+.result {
+  background: var(--result-bg);
+  color: var(--result-ink);
+  border-radius: 6px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.result .label {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--result-muted);
+}
+.result .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.result .value {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: clamp(2rem, 9vw, 2.75rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.result .value small { font-size: 0.45em; font-weight: 400; color: var(--result-muted); margin-left: 6px; }
+.result .calc {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--result-muted);
+  overflow-wrap: anywhere;
+}
+.result .error { color: #ffb4ab; font-size: 0.9rem; }
+
+button {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 500;
+  border-radius: 4px;
+  padding: 9px 14px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.copy { background: transparent; color: var(--result-ink); border-color: #4a5962; }
+button.copy:hover { border-color: var(--result-ink); }
+button.small { padding: 6px 10px; font-size: 0.82rem; }
+button.danger { color: var(--danger); }
+
+.save-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.save-row input { flex: 1 1 200px; font-family: var(--font-body); font-size: 0.95rem; }
+
+ul.heads { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+ul.heads li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+ul.heads .meta { min-width: 0; }
+ul.heads .name { font-weight: 600; overflow-wrap: anywhere; }
+ul.heads .vals { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+ul.heads .actions { display: flex; gap: 6px; }
+.empty { margin: 14px 0 0; color: var(--muted); font-size: 0.88rem; }
+.note { font-size: 0.78rem; color: var(--muted); margin: 12px 0 0; }
+
+@media (max-width: 480px) {
+  .fields { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button, .field input { transition: border-color 0.12s; }
+}
+</style>
+
+<main>
+  <header>
+    <h1>Fräskopf Schleifrechner</h1>
+    <p>Schleifmaß für das Nachschleifen: tan(Kegelwinkel) × Einrichtlänge × 2 + Durchmesser.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="in-h">
+    <h2 id="in-h">Eingabe</h2>
+    <div class="fields">
+      <div class="field">
+        <label for="angle">Kegelwinkel <span class="unit">(Grad)</span></label>
+        <input id="angle" type="text" inputmode="decimal" autocomplete="off" value="3">
+      </div>
+      <div class="field">
+        <label for="length">Einrichtlänge <span class="unit">(mm)</span></label>
+        <input id="length" type="text" inputmode="decimal" autocomplete="off" value="2">
+      </div>
+      <div class="field">
+        <label for="diameter">Durchmesser <span class="unit">(mm)</span></label>
+        <input id="diameter" type="text" inputmode="decimal" autocomplete="off" value="159.45">
+      </div>
+    </div>
+    <p class="hint" style="margin:10px 0 0">Komma und Punkt funktionieren beide. Beispielwerte, bitte mit euren echten Werten überschreiben.</p>
+  </section>
+
+  <section class="result" aria-live="polite">
+    <div class="label">Schleifmaß</div>
+    <div class="row">
+      <div class="value" id="out">–</div>
+      <button class="copy" id="copy" type="button">Kopieren</button>
+    </div>
+    <div class="calc" id="calc"></div>
+    <div class="error" id="err" hidden></div>
+  </section>
+
+  <section class="panel" aria-labelledby="heads-h">
+    <h2 id="heads-h">Gespeicherte Fräsköpfe</h2>
+    <div class="save-row">
+      <input id="headName" type="text" autocomplete="off" placeholder="Name, z. B. Saacke M41 Kopf 1" aria-label="Name des Fräskopfs">
+      <button class="primary" id="save" type="button">Aktuelle Werte speichern</button>
+    </div>
+    <ul class="heads" id="heads"></ul>
+    <p class="empty" id="headsEmpty">Noch kein Fräskopf gespeichert.</p>
+    <p class="note">Die Liste liegt nur in diesem Browser auf diesem Gerät. Für eine gemeinsame Datenbank im Betrieb braucht es später einen Server.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  function calculateGrindDepth(coneAngle, setupLength, diameter) {
+    var radians = coneAngle * Math.PI / 180;
+    return Math.tan(radians) * setupLength * 2 + diameter;
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var angleEl = $("angle"), lengthEl = $("length"), diameterEl = $("diameter");
+  var outEl = $("out"), calcEl = $("calc"), errEl = $("err");
+  var STORE_KEY = "fraeskopf-liste-v1";
+  var lastResult = null;
+
+  function parseNum(text) {
+    var cleaned = String(text).trim().replace(",", ".");
+    if (cleaned === "" || !/^-?\d*\.?\d+$/.test(cleaned)) return NaN;
+    return Number(cleaned);
+  }
+  function fmt(n, digits) {
+    return n.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
+  function update() {
+    var a = parseNum(angleEl.value), l = parseNum(lengthEl.value), d = parseNum(diameterEl.value);
+    angleEl.setAttribute("aria-invalid", isNaN(a));
+    lengthEl.setAttribute("aria-invalid", isNaN(l));
+    diameterEl.setAttribute("aria-invalid", isNaN(d));
+
+    if (isNaN(a) || isNaN(l) || isNaN(d)) {
+      lastResult = null;
+      outEl.textContent = "–";
+      calcEl.textContent = "";
+      errEl.hidden = false;
+      errEl.textContent = "Bitte in allen drei Feldern eine Zahl eingeben.";
+      return;
+    }
+    if (a <= -90 || a >= 90) {
+      lastResult = null;
+      outEl.textContent = "–";
+      calcEl.textContent = "";
+      errEl.hidden = false;
+      errEl.textContent = "Der Kegelwinkel muss zwischen -90 und 90 Grad liegen.";
+      return;
+    }
+    errEl.hidden = true;
+    lastResult = calculateGrindDepth(a, l, d);
+    outEl.innerHTML = fmt(lastResult, 3) + "<small>mm</small>";
+    var tanVal = Math.tan(a * Math.PI / 180);
+    calcEl.textContent = "tan(" + fmt(a, 2) + "°) = " + fmt(tanVal, 5) + "  →  " +
+      fmt(tanVal, 5) + " × " + fmt(l, 2) + " × 2 + " + fmt(d, 2);
+  }
+
+  [angleEl, lengthEl, diameterEl].forEach(function (el) { el.addEventListener("input", update); });
+
+  $("copy").addEventListener("click", function () {
+    if (lastResult === null) return;
+    var text = fmt(lastResult, 3);
+    var btn = $("copy");
+    function done() {
+      btn.textContent = "Kopiert";
+      setTimeout(function () { btn.textContent = "Kopieren"; }, 1200);
+    }
+    function fallback() {
+      var range = document.createRange();
+      range.selectNodeContents(outEl);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    try {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } catch (e) { fallback(); }
+  });
+
+  /* Gespeicherte Fräsköpfe */
+  function loadHeads() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function saveHeads(list) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch (e) { /* ignorieren */ }
+  }
+
+  var heads = loadHeads();
+
+  function renderHeads() {
+    var ul = $("heads");
+    ul.innerHTML = "";
+    $("headsEmpty").hidden = heads.length > 0;
+    heads.forEach(function (h, i) {
+      var li = document.createElement("li");
+
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      var name = document.createElement("div");
+      name.className = "name";
+      name.textContent = h.name;
+      var vals = document.createElement("div");
+      vals.className = "vals";
+      vals.textContent = h.angle + "° · " + h.length + " mm · Ø " + h.diameter + " mm";
+      meta.appendChild(name);
+      meta.appendChild(vals);
+
+      var actions = document.createElement("div");
+      actions.className = "actions";
+      var load = document.createElement("button");
+      load.type = "button";
+      load.className = "small";
+      load.textContent = "Laden";
+      load.addEventListener("click", function () {
+        angleEl.value = h.angle;
+        lengthEl.value = h.length;
+        diameterEl.value = h.diameter;
+        $("headName").value = h.name;
+        update();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "small danger";
+      del.textContent = "Löschen";
+      del.addEventListener("click", function () {
+        heads.splice(i, 1);
+        saveHeads(heads);
+        renderHeads();
+      });
+      actions.appendChild(load);
+      actions.appendChild(del);
+
+      li.appendChild(meta);
+      li.appendChild(actions);
+      ul.appendChild(li);
+    });
+  }
+
+  $("save").addEventListener("click", function () {
+    var name = $("headName").value.trim();
+    var nameInput = $("headName");
+    if (!name) {
+      nameInput.focus();
+      nameInput.placeholder = "Bitte zuerst einen Namen eingeben";
+      return;
+    }
+    if (isNaN(parseNum(angleEl.value)) || isNaN(parseNum(lengthEl.value)) || isNaN(parseNum(diameterEl.value))) return;
+    var entry = {
+      name: name,
+      angle: angleEl.value.trim(),
+      length: lengthEl.value.trim(),
+      diameter: diameterEl.value.trim()
+    };
+    var existing = -1;
+    heads.forEach(function (h, i) { if (h.name.toLowerCase() === name.toLowerCase()) existing = i; });
+    if (existing >= 0) heads[existing] = entry; else heads.push(entry);
+    saveHeads(heads);
+    renderHeads();
+  });
+
+  renderHeads();
+  update();
+})();
+</script>
